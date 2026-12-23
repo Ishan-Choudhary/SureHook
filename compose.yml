@@ -16,6 +16,27 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  worker:
+    build: ./backend/
+    env_file:
+      - .env
+    command: celery -A SureHook_Backend worker -l info
+    develop:
+      watch:
+        - action: rebuild
+          path: ./backend/requirements.txt
+
+        - action: sync
+          path: ./backend/SureHook_Backend/
+          target: /code
+    depends_on:
+      redis:
+        condition: service_healthy
+      db:
+        condition: service_healthy
 
   db:
     image: postgres:18
@@ -25,10 +46,25 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-postgres}"]
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-postgres} -d $${POSTGRES_DB}"]
       interval: 5s
       timeout:  5s
       retries: 5
 
+
+  redis:
+    image: redis:8
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
 volumes:
   postgres_data:
+  redis_data:
